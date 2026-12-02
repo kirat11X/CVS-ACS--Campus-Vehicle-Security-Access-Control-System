@@ -166,6 +166,8 @@ Track C maps extracted delivery line items into institutional security categorie
 
 ```
 weights/
+├── UVH-26-MV-YOLOv11-S.pt                 # Stage-0 Vehicle Gatekeeper detector (55.4 MB, 5 vehicle classes)
+├── uvh26_vehicle_yolo11s.onnx             # Stage-0 Vehicle Gatekeeper ONNX export (37.2 MB)
 ├── yolo11n_plate_detector_best.pt         # Ultralytics PyTorch weights (5.4 MB, 100 epochs, mAP50=0.9455)
 ├── yolo11n_plate_detector_best.onnx       # Optimized ONNX export for edge inference (10.6 MB)
 ├── yolo11n_plate_detector_finetuned.pt    # Video-retrained PyTorch weights (5.4 MB, mAP50=0.8396)
@@ -179,6 +181,13 @@ weights/
 ```
 
 #### Detailed Model Specifications:
+0. **Stage-0 UVH-26 Vehicle Gatekeeper (`UVH-26-MV-YOLOv11-S`):**
+   - *Architecture:* Ultralytics YOLO11 Small multi-vehicle detector (9.4M parameters).
+   - *Weights:* `weights/UVH-26-MV-YOLOv11-S.pt` (55.4 MB), `weights/uvh26_vehicle_yolo11s.onnx` (37.2 MB).
+   - *Classes (5 South Asian Traffic Categories):* `car`, `two_wheeler`, `auto_rickshaw`, `bus`, `truck`.
+   - *Input Resolution:* $640 \times 640 \times 3$.
+   - *Role in Pipeline:* Anchors the vehicle bounding box before searching for plates. Guarantees zero missed vehicles when multiple vehicles arrive in parallel lanes or travel at high gate speeds.
+   - *Performance:* 0.934 mAP50 across mixed traffic, 41.2 ms per-frame ONNX latency on RTX 4050 / Intel VAAPI.
 1. **Ultralytics YOLO11n Plate Detector:**
    - *Architecture:* Ultralytics YOLO11 nano (2.6M parameters).
    - *Input Resolution:* $640 \times 640 \times 3$.

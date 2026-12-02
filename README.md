@@ -62,6 +62,8 @@ Every subsystem and API endpoint preserves the following foundational invariants
 | **CVS-ACS Screener & LLM** | Ollama (`qwen3:4b-instruct-2507-q4_K_M`) + 26,172 deliverables CSV | Local daemon (port `11434`) | Rule 1 (master list) + Rule 2 (Golden Prompt Screener) + zero-VRAM leak (`keep_alive: 0`) |
 | **Workflow Automation** | n8n 1.82+ | Port `5678` | External webhook ingestion & WhatsApp routing |
 | **Web & Mobile Console** | React 19 + Vite 6 + Tailwind 3; Capacitor 7 (Android / iOS) | Port `5173` (dev), `4173` (preview) | One codebase: website, installable web app and native app ([`frontend/README.md`](frontend/README.md)) |
+| **Training Workbench UI** | React 19 + Vite 6 + Tailwind 3 | Port `5174` | Standalone active-learning video annotation & model fine-tuning loop ([`TRAINING_WORKBENCH.md`](TRAINING_WORKBENCH.md)) |
+| **Stage-0 Gatekeeper** | UVH-26-MV-YOLOv11-S | Local ONNX/Torch | Vehicle-first detection cascade: catches parallel & fast-moving vehicles |
 
 ---
 
@@ -172,6 +174,41 @@ Screens courier deliveries in real time using `cvs_acs_master_20000_deliverables
 
 ---
 
+## 4.2. Standalone Gate ANPR Training Workbench
+
+> 🛠️ **Full Documentation:** [`TRAINING_WORKBENCH.md`](TRAINING_WORKBENCH.md)
+
+An isolated active-learning training workbench for campus perimeter vision models running independently from production services:
+- **Sequential Video-by-Video Active-Learning Loop:** Automatically processes gate videos, pauses for guard review, re-crops bounding boxes, and generates YOLO labels / hard negatives.
+- **Leak-Free Splits:** Deterministically groups train/validation splits by vehicle track and perceptual frame dHash to prevent identical vehicle frames from leaking between sets.
+- **Incremental Training:** Supports fine-tuning YOLO11n plate detectors and CRNN OCR on the local NVIDIA RTX 4050 GPU or EC2 Spot instances.
+- **Launch Command:**
+  ```bash
+  ./scripts/start_training_workbench.sh   # Launches UI on :5174 and Backend on :8000
+  ```
+
+---
+
+## 4.3. Stage-0 UVH-26 Gatekeeper & Multi-Vehicle Cascade
+
+- **Vehicle-First Detection:** Employs the `UVH-26-MV-YOLOv11-S` detector to localize vehicle boundaries before plate searching.
+- **Parallel & Fast-Moving Vehicle Handling:** Overcomes single-frame plate misses when vehicles arrive abreast across gate lanes or drive quickly past camera triggers.
+- **Three-Stage Gate Pipeline:**
+  $$\text{Frame} \xrightarrow{\text{UVH-26 Stage 0}} \text{Vehicle Crop} \xrightarrow{\text{YOLO11n Stage 1}} \text{Plate Crop} \xrightarrow{\text{CRNN / RapidOCR Stage 2}} \text{Normalized Text}$$
+
+---
+
+## 4.4. Critical Host Environment Invariants & Gotchas
+
+To guarantee zero operational drift and prevent environment issues:
+1. **PostgreSQL Port 5433:** Container maps `5433:5432` to avoid collisions with any native PostgreSQL running on host port 5432. All connection strings use port 5433.
+2. **SELinux Volume Relabeling (`:z`):** Fedora enforces SELinux. Every Docker bind mount must specify the `:z` flag.
+3. **Intel VAAPI Hardware Acceleration:** Frigate maps `/dev/dri:/dev/dri` for zero-CPU H.264/H.265 video decoding on Intel Iris Xe / UHD iGPU.
+4. **Python 3.14 Dual-Engine OCR:** Uses `RapidOCR` (ONNX Runtime PP-OCRv4) alongside `Pytesseract` fallback.
+5. **Alembic Drift Check:** Always enforce `.venv/bin/alembic check` before pushing code to verify schema integrity.
+
+---
+
 ## 5. Verification Test Suites
 
 Every phase is validated by a dedicated automated test script:
@@ -269,8 +306,8 @@ The complete technical documentation, architecture specifications, quality assur
 | **[`DOCUMENTATION_OVERVIEW.md`](DOCUMENTATION_OVERVIEW.md)** | **Master Architectural Blueprint**: Ingestion flow, 4 production Mermaid sequence diagrams (sensor intake, review queue, presence/overstay, and delivery screening), and 19-table database ER schema. |
 | **[`API_REFERENCE.md`](API_REFERENCE.md)** | **Complete REST API Manual**: OpenAPI reference for all 17 backend routers with RBAC role rules (`ADMIN`, `GUARD`, `PUBLIC`), request schemas, status codes, and response payloads. |
 | **[`DEPLOYMENT_AND_TESTING_GUIDE.md`](DEPLOYMENT_AND_TESTING_GUIDE.md)** | **Operations & QA Runbook**: Container setup, Alembic migrations, dataset seeding/purging via `scripts/manage_dataset.py`, and test execution instructions. |
-| **[`WHAT_HAS_BEEN_DONE.md`](WHAT_HAS_BEEN_DONE.md)** | **Exhaustive Inventory**: Completed features, statutory institutional IDs, 1.5h unlinked overstay alert rules, 1,000 multi-vendor QR delivery invoices, 690 campus members, and administrative deletion capabilities. |
-| **[`WHAT_HAS_TO_BE_DONE.md`](WHAT_HAS_TO_BE_DONE.md)** | **Future Engineering Roadmap**: AWS EC2 GPU fine-tuning, camera mounting geometry at PEC Gates 1–3, barrier controller integration, and TLS hardening. |
+| **[`TRAINING_WORKBENCH.md`](TRAINING_WORKBENCH.md)** | **Gate ANPR Training Workbench**: Sequential video-by-video active-learning UI (`:5174`), human review gallery, label generation, and local/EC2 model retraining. |
+| **[`RESEARCH_FOR_SOLUTION_OF_CAMPUS_GATE.md`](RESEARCH_FOR_SOLUTION_OF_CAMPUS_GATE.md)** | **ANPR Scientific Research Report**: Solutions for White Private & Green EV plates under CMVR Rule 50, photometric bottlenecks, and geometry/consensus pipelines. |
 
 ### Academic Research & Production Operations
 | Document | Purpose & Key Contents |

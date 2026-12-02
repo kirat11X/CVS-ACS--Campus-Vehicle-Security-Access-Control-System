@@ -129,6 +129,10 @@ class VehicleDetection:
     observed_type: ObservedVehicleType
 
     @property
+    def unified_class(self) -> str:
+        return self.vehicle_class
+
+    @property
     def width(self) -> int:
         return max(0, self.bbox[2] - self.bbox[0])
 
@@ -163,6 +167,10 @@ class VehicleTrack:
     @property
     def centroid(self) -> Tuple[float, float]:
         return ((self.bbox[0] + self.bbox[2]) / 2.0, (self.bbox[1] + self.bbox[3]) / 2.0)
+
+    @property
+    def unified_class(self) -> str:
+        return self.vehicle_class
 
     @property
     def width(self) -> int:

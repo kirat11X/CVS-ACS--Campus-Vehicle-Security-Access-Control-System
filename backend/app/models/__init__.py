@@ -37,6 +37,17 @@ from backend.app.models.health import HealthCheckRecord
 from backend.app.models.observation import ObservationEvent, ObservationResolution, ObservationFeedEvent
 from backend.app.models.movement import CameraLane, VehicleLinkEvent
 from backend.app.models.stream_setting import GateStreamSetting
+from backend.app.models.trainer import (
+    TrainerVideoQueue,
+    TrainerDetection,
+    TrainerJob,
+    TrainerVideoStatus,
+    TrainerDetectionStatus,
+    PlateQuality,
+    TrainerJobTarget,
+    TrainerJobType,
+    TrainerJobStatus,
+)
 
 __all__ = [
     "Base",
@@ -89,5 +100,14 @@ __all__ = [
     "GuardDecision",
     "DeliverySource",
     "DeliveryDecision",
-    "GateStreamSetting"
+    "GateStreamSetting",
+    "TrainerVideoQueue",
+    "TrainerDetection",
+    "TrainerJob",
+    "TrainerVideoStatus",
+    "TrainerDetectionStatus",
+    "PlateQuality",
+    "TrainerJobTarget",
+    "TrainerJobType",
+    "TrainerJobStatus",
 ]

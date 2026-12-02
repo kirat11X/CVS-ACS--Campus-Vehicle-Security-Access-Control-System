@@ -103,6 +103,9 @@ PRESENCE_UNATTRIBUTED_LOOKBACK_HOURS = int(os.getenv("PRESENCE_UNATTRIBUTED_LOOK
 # Tokens travel in the Authorization header, never in cookies, so credentials stay disabled.
 CORS_ALLOW_ORIGINS = [
     origin.strip()
-    for origin in os.getenv("CORS_ALLOW_ORIGINS", "capacitor://localhost,https://localhost,http://localhost").split(",")
+    for origin in os.getenv(
+        "CORS_ALLOW_ORIGINS",
+        "capacitor://localhost,https://localhost,http://localhost,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174",
+    ).split(",")
     if origin.strip()
 ]

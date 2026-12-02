@@ -496,9 +496,20 @@ The user console is implemented in React 19.1 and TypeScript 5.8 using Vite 6.3,
 - [DeliveriesPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/DeliveriesPage.tsx) & [DeliveryDetailPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/DeliveryDetailPage.tsx): Delivery verification console displaying scanned receipts, categorized items, arithmetic checks, and guard action buttons (`CLEARED`, `HELD`, `ESCALATED`).
 - [SecurityReviewPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/SecurityReviewPage.tsx): Dedicated review interface for ambiguous optical plate sightings and edge anomalies.
 - [VehiclesPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/VehiclesPage.tsx) & [VehicleDetailPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/VehicleDetailPage.tsx): Vehicle search, registration management, and chronological crossing timeline.
-- [GatesPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/GatesPage.tsx): Real-time camera lane status monitor for PEC Gate 1, Gate 2, and Gate 3.
+- [GatesPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/GatesPage.tsx): Real-time camera lane status monitor for PEC Gate 1, Gate 2, and Gate 3, with WebRTC/MSE live camera streaming and manual snapshot recorder.
 - [UsersPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/UsersPage.tsx): User administration interface for creating security guard accounts and configuring roles (`ADMIN`, `GUARD`, `SUPERVISOR`).
 - [SystemPage.tsx](file:///home/kirat/coding/honours/frontend/src/pages/SystemPage.tsx): Infrastructure health panel monitoring PostgreSQL latency, Mosquitto broker heartbeat, and worker thread queues.
+- **Guest Pass Management**: On-demand temporary visitor & contractor pass issuance with automated overstay tracking and guard alerts (>1.5h threshold).
+
+---
+
+## 7.2 Gate ANPR Training Workbench Console (`training-ui`)
+
+A dedicated desktop active-learning application implemented in React 19 and Tailwind CSS ([training-ui/src/App.tsx](file:///home/kirat/coding/honours/training-ui/src/App.tsx)), running on port `5174`:
+- **Video Queue Manager:** Tracks processing state across campus CCTV video files (`QUEUED`, `PROCESSING`, `READY_FOR_REVIEW`, `COMMITTED`).
+- **Review Gallery:** Filmstrip and canvas editor for fast human-in-the-loop bounding box adjustment, vehicle class reassignment, plate text correction, and false alarm rejection.
+- **Dataset Sync Engine:** Writes approved crops, generates YOLO `.txt` labels and empty hard-negative label files, and updates OCR training manifests with leak-free track splits.
+- **Retraining Hub:** Orchestrates local NVIDIA RTX 4050 GPU and AWS EC2 Spot training jobs with real-time log streaming and one-click weight promotion.
 
 ---
 
@@ -513,27 +524,21 @@ The user console is implemented in React 19.1 and TypeScript 5.8 using Vite 6.3,
 │   │   ├── dependencies.py        # RBAC dependencies (get_current_user, require_admin, require_staff)
 │   │   ├── main.py                # FastAPI entry point, lifespan manager, and router configuration
 │   │   ├── mqtt.py                # Eclipse Mosquitto MQTT client manager
-│   │   ├── models/                # 19 SQLAlchemy ORM relational models
-│   │   ├── routes/                # 17 REST API routers
+│   │   ├── models/                # 22 SQLAlchemy ORM relational models (including trainer tables)
+│   │   ├── routes/                # 18 REST API routers (including /trainer and /telegram)
 │   │   ├── schemas/               # Pydantic v2 request/response validation models
-│   │   ├── services/              # Core business services (identity, movement, screening, alerts)
+│   │   ├── services/              # Core business services (identity, movement, screening, alerts, trainer)
+│   │   ├── telegram/              # Autonomous Telegram bot connector (@KritanshCampusbot)
 │   │   ├── whatsapp/              # WhatsApp provider abstraction (local intake, mock, Meta Cloud)
 │   │   └── workers/               # Asynchronous Frigate MQTT telemetry consumer
 │   ├── requirements.txt           # Python dependencies
 │   └── tests/                     # Automated test suites (pytest)
-├── frontend/
-│   ├── src/
-│   │   ├── api/                   # Typed API client and TanStack queries
-│   │   ├── app/                   # AppShell navigation, layout, and routing
-│   │   ├── auth/                  # Authentication context, session storage, and login hooks
-│   │   ├── components/            # Reusable UI controls, modals, tables, and charts
-│   │   ├── feed/                  # LiveFeedContext (SSE stream manager)
-│   │   └── pages/                 # 17 Interactive guard and administrator views
-│   ├── package.json               # Frontend dependencies (React 19, Vite 6, Tailwind 3)
-│   └── vite.config.ts             # Vite build configuration and local API proxying
+├── frontend/                      # React 19 + Vite 6 + Tailwind 3 Guard Console & Capacitor Mobile App (:5173 / :4173)
+├── training-ui/                   # React 19 + Vite 6 Active-Learning Training Workbench Console (:5174)
 ├── config/
 │   └── frigate/                   # Frigate NVR YAML configuration and camera masks
 ├── scripts/
+│   ├── start_training_workbench.sh # Launches training workbench UI and backend
 │   ├── manage_dataset.py          # PostgreSQL dataset inspection, seeding, and purge utility
 │   ├── seed_college_members.py    # Generates 500 students, 100 faculty, residents, staff, and vehicles
 │   ├── generate_multivendor_invoices.py # Generates 1,000 multi-vendor QR delivery invoices
@@ -542,6 +547,6 @@ The user console is implemented in React 19.1 and TypeScript 5.8 using Vite 6.3,
 │   ├── track_a/                   # Indian ANPR plate detection and OCR normalization
 │   ├── track_b/                   # Invoice VLM parsing and Decimal reconciliation
 │   └── track_c/                   # Qwen3-1.7B QLoRA item screening policy engine
-├── weights/                       # Exported model weights (.pt, .onnx)
+├── weights/                       # Exported model weights (.pt, .onnx, LoRA adapters)
 └── docker-compose.yml             # Container orchestration (PostgreSQL, Frigate, Mosquitto, n8n)
 ```

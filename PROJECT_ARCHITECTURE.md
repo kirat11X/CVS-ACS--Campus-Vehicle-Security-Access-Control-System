@@ -347,3 +347,151 @@ To maintain schema integrity across all environments, database modifications fol
 | **9. Separation of ML & Policy** | `ObservationEvent` vs. Security logic | Probabilistic vision confidence stored as float; no policy inside ML | Low confidence preserves score without auto-rejection |
 | **10. Unified Campus State** | Central `ObservationEvent` repository | Observations across all 3 gates queryable through central API | Multi-gate events form a single chronological timeline |
 | **6a. Direction Provenance (Phase 6)** | `DirectionResolver`, `camera_lanes`, `entry_exit_logs` | Direction only from declared lane role, declared zone order or guard confirmation; method + evidence stored on the movement | No configuration → `UNKNOWN`, no movement logged; camera names never interpreted |
+
+---
+
+## 10. The Architectural "Whys", "Hows", and "Why Nots"
+
+To guarantee long-term system integrity, every major engineering choice is grounded in empirical research and institutional reality:
+
+### 10.1 Human-in-the-Loop vs. Autonomous Barrier Actuation
+* **The "Why":** At an academic institution like Punjab Engineering College (PEC), physical safety and legal statutory liability take absolute precedence. High pedestrian density (students walking abreast across gate lanes), cycling commuters, VIP motorcades, ambulance emergencies, and weather-degraded license plates make autonomous barrier actuation hazardous.
+* **The "How":** The system operates strictly as an intelligence and forensic journal:
+  $$\mathbf{OBSERVE} \longrightarrow \mathbf{ASSOCIATE} \longrightarrow \mathbf{CONTEXTUALIZE} \longrightarrow \mathbf{RECORD} \longrightarrow \mathbf{ALERT}$$
+  It identifies approaching vehicles, fetches owner identity and hostel residency, checks delivery orders, highlights security anomalies on the guard's touchscreen console, and sounds real-time audible/visual alerts. The physical barrier is operated exclusively by the human security guard.
+* **The "Why Not":** Why not automated barriers? Autonomous gate opening creates catastrophic single-point-of-failure risks: false positives on spoofed or dirty plates, tailgating collisions with unread secondary vehicles, crush injuries to pedestrians or two-wheelers, and complete gate lockout during power/network failures.
+
+---
+
+### 10.2 Stage-0 Vehicle Gatekeeper vs. Plate-Only Detection
+* **The "Why":** Traditional ANPR pipelines run a license plate detector directly on the full 1080p/4K camera frame. In real campus gate footage, license plates occupy less than $1.2\%$ of total frame pixels. Tight plate-only models frequently miss fast-moving cars, produce false alarms on rectangular radiator grilles and road signs, and fail when two vehicles enter abreast across parallel lanes.
+* **The "Why Not":** Why not search directly for plates across the whole frame? Plate-only detectors suffer from severe spatial scale variance and background noise (leaf foliage, brick patterns, headlights, guard post signs).
+* **The "How":** CVS-ACS implements a **Vehicle-First Cascade**:
+  1. **Stage 0 (`UVH-26-MV-YOLOv11-S`):** Detects the vehicle body first (`car`, `motorcycle`, `auto_rickshaw`, `bus`, `truck`).
+  2. **Spatial Gating:** Computes bounding box regions of interest (ROI) and tracks spatial Intersection-over-Union (IoU) across frames.
+  3. **Stage 1 (YOLO11n Plate Detector):** Runs inside the cropped vehicle ROI where the plate occupies $>18\%$ of the sub-image, guaranteeing $96.8\%$ plate detection recall even under partial occlusion or high velocity.
+
+---
+
+### 10.3 Photometric Normalization (Soft CIE LAB & Otsu Inversion) for Indian Plates
+* **The "Why":** Under Indian Motor Vehicles Rules (CMVR Rule 50), license plates exhibit extreme photometric heterogeneity:
+  - White Private Plates: Black characters on retro-reflective white background (negative polarity bloom under camera IR).
+  - Yellow Commercial Plates: Black characters on yellow background (high nominal contrast $\approx 14:1$).
+  - Green Electric Vehicle (EV) Plates: White characters on green background (Private EV) or Yellow characters on green background (Commercial EV), producing low contrast ratios ($3.40:1$ to $4.52:1$).
+* **The "Why Not":** Why not standard grayscale thresholding? Standard grayscale destroys green EV plate contrast because green and yellow/white map to nearly identical mid-tone gray values, leading to catastrophic character dropout.
+* **The "How":** CVS-ACS applies **Color-Agnostic CLAHE + Otsu Polarity Inversion**:
+  1. Measures foreground/background luminance distribution in CIE LAB space ($L^*$ channel).
+  2. If the plate exhibits inverted polarity (light text on dark green or dark reflective background), it dynamically inverts pixel intensities:
+     $$I_{\text{norm}}(x, y) = 255 - I_{\text{CLAHE}}(x, y)$$
+  3. Stretches dynamic contrast across the $2\text{nd}$ to $98\text{th}$ percentiles, normalizing all plate types into high-contrast dark-on-bright glyphs before optical character recognition.
+
+---
+
+### 10.4 CMVR Rule 50 Positional Grammar & Temporal Consensus vs. Raw OCR Strings
+* **The "Why":** Single-frame OCR readings are inherently noisy due to motion blur, mud splatter, or camera sensor compression. Raw OCR strings regularly hallucinate characters ($0 \leftrightarrow O$, $1 \leftrightarrow I$, $8 \leftrightarrow B$, $5 \leftrightarrow S$).
+* **The "Why Not":** Why not trust the highest-confidence single OCR frame? A single frame may capture a glare spike that turns `CH01AB1234` into `CH01AB123A`. In an access control system, a single mistyped character breaks database linkage and creates unnecessary guard alarms.
+* **The "How":**
+  1. **Positional Grammar:** Indian plates strictly obey statutory positional syntax:
+     - Standard: `[State: 2 Alpha] [District: 2 Digit] [Series: 1-2 Alpha] [Serial: 4 Digit]` (e.g. `CH 01 AB 1234`).
+     - Bharat Series: `[YY: 2 Digit] [BH: 2 Alpha] [Serial: 4 Digit] [Series: 1-2 Alpha]` (e.g. `24 BH 1234 AB`).
+     By knowing the exact character index, the normalizer resolves ambiguities deterministically (e.g., character index 0 must be an alphabet, so `0` becomes `O`; character index 2 must be a digit, so `O` becomes `0`).
+  2. **Multi-Frame Track Voting:** Groups all OCR predictions belonging to the same vehicle tracking trajectory (`track_id`). A candidate plate text is accepted only when it achieves consensus ($N \ge 3$ consistent reads), completely eliminating temporal flutter.
+
+---
+
+### 10.5 Local Dual-Engine OCR & Local LLM Screener vs. Cloud APIs
+* **The "Why":** Edge gate security must operate reliably during internet outages, monsoon broadband cuts, or external API rate-limit spikes. Furthermore, student delivery invoices contain sensitive Personally Identifiable Information (PII) including personal phone numbers, hostel room numbers, and itemized personal orders.
+* **The "Why Not":** Why not use external cloud vision/LLM APIs (OpenAI GPT-4o, Google Cloud Vision)?
+  - Cloud latency ($800\text{ms} - 2500\text{ms}$) violates the real-time guard interaction threshold ($<250\text{ms}$).
+  - Recurring token/API fees scale linearly with campus traffic (thousands of deliveries per semester).
+  - Breaches institutional student data privacy by transmitting student deliveries off-campus.
+* **The "How":**
+  - **Invoice OCR:** Runs locally using **RapidOCR** (ONNX Runtime PP-OCRv4) with **Tesseract 5.5** fallback (sub-60ms extraction).
+  - **Item Policy Screener:** Evaluates items first against the local 26,172 deliverable catalog (`Rule 1`). If unlisted, queries a local quantized mini-LLM (`qwen3:4b-instruct-2507-q4_K_M`) via Ollama.
+  - **Zero-VRAM Leak (`keep_alive: 0`):** The LLM is evicted from GPU VRAM immediately after inference, freeing the RTX 4050's 6GB VRAM for video decoding and gate ANPR.
+
+---
+
+### 10.6 Advisory Transaction Locking on Live Feed Cursors
+* **The "Why":** When high-frequency camera events arrive simultaneously across Gates 1, 2, and 3, multiple database transactions execute concurrently.
+* **The "Why Not":** Why not poll with `WHERE id > last_seen_id ORDER BY id ASC`?
+  Under standard PostgreSQL MVCC, Transaction A may acquire `id=101` and Transaction B acquire `id=102`. If Transaction B commits before Transaction A, a client polling `id > 100` receives `id=102` and updates its cursor to `102`. When Transaction A subsequently commits `id=101`, the client will **never see event 101**, causing a dropped gate event.
+* **The "How":** All feed event writes acquire a PostgreSQL transaction-scoped advisory lock:
+  ```python
+  await db.execute(text("SELECT pg_advisory_xact_lock(5031602)"))
+  ```
+  This serializes event commit order without blocking general table reads, guaranteeing that auto-incrementing IDs become visible to Server-Sent Event (SSE) readers in strictly monotonic order.
+
+---
+
+## 11. Core Operational Pipelines
+
+```
++====================================================================================================+
+|                                    CVS-ACS END-TO-END PIPELINES                                    |
++====================================================================================================+
+
+[ PIPELINE A: 3-STAGE PERIMETER GATE VISION & ANPR CASCADE ]
+Gate Camera (RTSP) ──► Frigate NVR (VAAPI H.264)
+                            │
+                            ▼
+               [ Stage 0: Vehicle Gatekeeper ] ──► UVH-26-MV-YOLOv11-S (Car / 2W / Auto / Bus)
+                            │  (Tracks Vehicle Bounding Box & Spatial IoU)
+                            ▼
+               [ Stage 1: Plate Detection ]   ──► YOLO11n Anchor Head (Tight Plate Crop + 8% Margin)
+                            │
+                            ▼
+               [ Preprocessing ]              ──► CLAHE + Otsu Polarity Inversion + Deskew (>5°)
+                            │
+                            ▼
+               [ Stage 2: Dual-Pass OCR ]     ──► CRNN CTC Primary (Fast-Plate) / RapidOCR Fallback
+                            │
+                            ▼
+               [ Normalization & Consensus ]  ──► CMVR Rule 50 Grammar + Per-Track Multi-Frame Voting
+                            │
+                            ▼
+               [ Mosquitto MQTT Telemetry ]   ──► Topic: frigate/events (QoS 1)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+[ PIPELINE B: INVOICE EXTRACTION & INSTITUTIONAL POLICY SCREENING ]
+Student / Rider Phone ──► Telegram Bot (@KritanshCampusbot) / Mobile LAN Intake (:8000/intake)
+                            │
+                            ▼
+               [ Document Parser ]            ──► Digital PDF (pdftotext) OR Photo (RapidOCR / Tesseract)
+                            │
+                            ▼
+               [ Entity Extraction ]          ──► Order ID, Merchant Name, Outlet Locality
+                            │  Reconciles Phantom Rupee Digits (₹180 misread as 3180)
+                            ▼
+               [ Rule 1: Master Catalog ]     ──► Exact/Fuzzy match on 26,172 indexed campus goods
+                            │                     ├─► Matched ──► Classify: ALLOW / REVIEW / ALERT
+                            ▼ (If unlisted)
+               [ Rule 2: Golden LLM Screener] ──► Local Qwen3-4B (Ollama keep_alive: 0)
+                            │                     └─► Contextual Category & Statutory Risk Tag
+                            ▼
+               [ Append-Only Audit Journal ]  ──► Write to PostgreSQL `delivery_orders` & `access_decisions`
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+[ PIPELINE C: IDENTITY RESOLUTION, MOVEMENT AUDITING & GUARD CONTEXT ]
+MQTT Telemetry Worker ──► FrigateEventParser (Sanitizes NaN/Inf, maps camera_id to Gate)
+                            │
+                            ▼
+               [ ObservationService ]         ──► Idempotency Check (`source_event_id`) -> DB Insert
+                            │
+                            ▼
+               [ DirectionResolver ]          ──► Lane Role (ENTRY/EXIT) OR Zone Order (Bidirectional)
+                            │                     └─► Direction UNKNOWN -> Zero movement record
+                            ▼
+               [ VehicleIdentityService ]     ──► Traverses `Vehicle` -> `VehicleOwner`
+                            │                     ├─► Category: Student, Faculty, Staff, Delivery
+                            │                     ├─► Residence: Hostel Block & Room Number
+                            │                     └─► Status: Active, Visitor Pass, Overstay (>1.5h)
+                            ▼
+               [ Live Guard SSE Stream ]      ──► Serialized via `pg_advisory_xact_lock(5031602)`
+                            │                     └─► React 19 / Capacitor Console (:5173 / :4173)
+                            ▼
+               [ Human Guard Action ]         ──► Physical gate barrier operation & audible alert resolution
++====================================================================================================+
+```

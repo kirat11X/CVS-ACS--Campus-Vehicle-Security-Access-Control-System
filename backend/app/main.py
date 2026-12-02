@@ -31,6 +31,7 @@ from backend.app.routes import (
     telegram_router,
     orders_router,
     stream_settings_router,
+    trainer_router,
 )
 from backend.app.workers import camera_stream_manager
 from backend.app.telegram import telegram_service
@@ -71,6 +72,7 @@ app = FastAPI(
         {"name": "Telegram Connector", "description": "Stage 1: Interactive Telegram bot connector: polling/webhook, invoice screening, inline gate triage."},
         {"name": "Orders & Delivery Screening", "description": "Standard invoice intake and multi-platform order verification."},
         {"name": "Gate Cameras & Stream Settings", "description": "Multi-gate IP/mobile camera streaming, dynamic adaptive FPS, and live ANPR inference."},
+        {"name": "Trainer Workbench", "description": "Sequential video runner, HITL annotation editor, and active-learning model training orchestrator."},
         {"name": "Alerts & System", "description": "Phase 7: unified needs-attention list and chat provider status."},
     ],
 )
@@ -104,6 +106,7 @@ app.include_router(system_router)
 app.include_router(reviews_router)
 app.include_router(telegram_router)
 app.include_router(orders_router)
+app.include_router(trainer_router)
 
 class WebhookTestPayload(BaseModel):
     source: str

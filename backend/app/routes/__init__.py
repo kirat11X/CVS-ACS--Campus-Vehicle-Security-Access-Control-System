@@ -18,6 +18,7 @@ from backend.app.routes.reviews import router as reviews_router
 from backend.app.routes.telegram import router as telegram_router
 from backend.app.routes.orders import router as orders_router
 from backend.app.routes.stream_settings import router as stream_settings_router
+from backend.app.routes.trainer import router as trainer_router
 
 __all__ = [
     "vehicles_router",
@@ -40,4 +41,5 @@ __all__ = [
     "telegram_router",
     "orders_router",
     "stream_settings_router",
+    "trainer_router",
 ]
